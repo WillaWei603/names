@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌍 课堂点名器</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%);
+            min-height: 100vh;
+            color: #fff;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf, #ff006e);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            text-shadow: 0 0 30px rgba(0, 212, 255, 0.3);
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #888;
+            margin-bottom: 30px;
+        }
+
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* 3D地球区域 */
+        .earth-container {
+            position: relative;
+            height: 500px;
+            background: radial-gradient(ellipse at center, rgba(0, 100, 255, 0.1) 0%, transparent 70%);
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #earth-canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 20px;
+        }
+
+        .selected-name {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            font-weight: bold;
+            text-align: center;
+            pointer-events: none;
+            text-shadow: 0 0 20px rgba(0, 212, 255, 0.8), 0 0 40px rgba(0, 212, 255, 0.4);
+            opacity: 0;
+            transition: all 0.5s ease;
+            z-index: 10;
+        }
+
+        .selected-name.show {
+            opacity: 1;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.1); }
+        }
+
+        /* 控制面板 */
+        .control-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .panel-section {
+            margin-bottom: 25px;
+        }
+
+        .panel-section:last-child {
+            margin-bottom: 0;
+        }
+
+        .panel-title {
+            font-size: 1.1rem;
+            color: #00d4ff;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #00d4ff, #7b2cbf);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(0, 212, 255, 0.4);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #00ff88, #00cc6a);
+            color: #0a0a0a;
+        }
+
+        .btn-warning {
+            background: linear-gradient(135deg, #ffaa00, #ff7700);
+            color: #0a0a0a;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ff006e, #c7005c);
+            color: white;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-label {
+            display: block;
+            padding: 12px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px dashed rgba(0, 212, 255, 0.5);
+            border-radius: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .file-label:hover {
+            background: rgba(0, 212, 255, 0.1);
+            border-color: #00d4ff;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #00d4ff;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 5px;
+        }
+
+        /* 名单表格 */
+        .section {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 20px;
+        }
+
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .section-title {
+            font-size: 1.3rem;
+            color: #00d4ff;
+        }
+
+        .table-container {
+            overflow-x: auto;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        th {
+            background: rgba(0, 212, 255, 0.1);
+            color: #00d4ff;
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+        }
+
+        tr:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .status-present {
+            background: rgba(0, 255, 136, 0.2);
+            color: #00ff88;
+        }
+
+        .status-late {
+            background: rgba(255, 170, 0, 0.2);
+            color: #ffaa00;
+        }
+
+        .status-absent {
+            background: rgba(255, 0, 110, 0.2);
+            color: #ff006e;
+        }
+
+        .weight-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .weight-bar {
+            width: 60px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .weight-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00d4ff, #7b2cbf);
+            transition: width 0.3s ease;
+        }
+
+        /* 记录区域 */
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+
+        .filter-bar input, .filter-bar select {
+            padding: 8px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+        }
+
+        .filter-bar input::placeholder {
+            color: #888;
+        }
+
+        /* 动画效果 */
+        .rolling {
+            animation: rolling 0.1s linear infinite;
+        }
+
+        @keyframes rolling {
+            0% { transform: translate(-50%, -50%) rotateX(0deg); }
+            100% { transform: translate(-50%, -50%) rotateX(360deg); }
+        }
+
+        /* 空状态 */
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+
+        .empty-state svg {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 212, 255, 0.3);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 212, 255, 0.5);
+        }
+
+        /* 响应式 */
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8rem; }
+            .selected-name { font-size: 2rem; }
+            .earth-container { height: 350px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌍 课堂点名器</h1>
+        <p class="subtitle">智能加权随机点名系统</p>
+
+        <div class="main-layout">
+            <!-- 3D地球区域 -->
+            <div class="earth-container">
+                <canvas id="earth-canvas"></canvas>
+                <div class="selected-name" id="selectedName">准备开始</div>
+            </div>
+
+            <!-- 控制面板 -->
+            <div class="control-panel">
+                <div class="panel-section">
+                    <div class="panel-title">📁 导入名单</div>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="csvInput" accept=".csv">
+                        <label for="csvInput" class="file-label">
+                            点击上传 CSV 文件<br>
+                            <small>格式：姓名,学号(可选)</small>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <div class="panel-title">🎲 点名控制</div>
+                    <button class="btn btn-primary" id="startBtn" onclick="startRoll()">
+                        ▶ 开始点名
+                    </button>
+                    <button class="btn btn-success" id="presentBtn" onclick="markStatus('present')" disabled>
+                        ✓ 已到
+                    </button>
+                    <button class="btn btn-warning" id="lateBtn" onclick="markStatus('late')" disabled>
+                        ⏰ 迟到
+                    </button>
+                    <button class="btn btn-danger" id="absentBtn" onclick="markStatus('absent')" disabled>
+                        ✗ 缺席
+                    </button>
+                </div>
+
+                <div class="panel-section">
+                    <div class="panel-title">📊 统计信息</div>
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-value" id="totalCount">0</div>
+                            <div class="stat-label">总人数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="recordCount">0</div>
+                            <div class="stat-label">今日记录</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="presentCount">0</div>
+                            <div class="stat-label">已到</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-value" id="lateCount">0</div>
+                            <div class="stat-label">迟到</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 学生名单 -->
+        <div class="section">
+            <div class="section-header">
+                <h2 class="section-title">👥 学生名单</h2>
+                <button class="btn btn-primary" onclick="clearAllStudents()" style="width: auto; padding: 8px 20px;">
+                    清空名单
+                </button>
+            </div>
+            <div class="table-container">
+                <table id="studentTable">
+                    <thead>
+                        <tr>
+                            <th>学号</th>
+                            <th>姓名</th>
+                            <th>权重</th>
+                            <th>历史记录</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="studentTableBody">
+                        <tr>
+                            <td colspan="5" class="empty-state">
+                                暂无学生数据，请导入 CSV 文件
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 签到记录 -->
+        <div class="section">
+            <div class="section-header">
+                <h2 class="section-title">📝 签到记录</h2>
+                <div>
+                    <button class="btn btn-primary" onclick="exportRecords()" style="width: auto; padding: 8px 20px; display: inline-block;">
+                        导出记录
+                    </button>
+                    <button class="btn btn-danger" onclick="clearRecords()" style="width: auto; padding: 8px 20px; display: inline-block;">
+                        清空记录
+                    </button>
+                </div>
+            </div>
+            <div class="filter-bar">
+                <input type="date" id="filterDate" onchange="loadRecords()">
+                <select id="filterStatus" onchange="loadRecords()">
+                    <option value="">全部状态</option>
+                    <option value="present">已到</option>
+                    <option value="late">迟到</option>
+                    <option value="absent">缺席</option>
+                </select>
+                <input type="text" id="filterName" placeholder="搜索姓名" oninput="loadRecords()">
+            </div>
+            <div class="table-container">
+                <table id="recordTable">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>姓名</th>
+                            <th>学号</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="recordTableBody">
+                        <tr>
+                            <td colspan="5" class="empty-state">
+                                暂无签到记录
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== IndexedDB 数据库 ====================
+        const DB_NAME = 'AttendanceDB';
+        const DB_VERSION = 1;
+        let db;
+
+        const initDB = () => {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                    db = request.result;
+                    resolve(db);
+                };
+
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+
+                    // 学生表
+                    if (!db.objectStoreNames.contains('students')) {
+                        const studentStore = db.createObjectStore('students', { keyPath: 'id', autoIncrement: true });
+                        studentStore.createIndex('name', 'name', { unique: false });
+                        studentStore.createIndex('studentId', 'studentId', { unique: false });
+                    }
+
+                    // 签到记录表
+                    if (!db.objectStoreNames.contains('records')) {
+                        const recordStore = db.createObjectStore('records', { keyPath: 'id', autoIncrement: true });
+                        recordStore.createIndex('studentId', 'studentId', { unique: false });
+                        recordStore.createIndex('date', 'date', { unique: false });
+                        recordStore.createIndex('timestamp', 'timestamp', { unique: false });
+                    }
+                };
+            });
+        };
+
+        // ==================== 数据操作 ====================
+        const addStudent = async (name, studentId = '') => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['students'], 'readwrite');
+                const store = transaction.objectStore('students');
+                const request = store.add({
+                    name,
+                    studentId,
+                    weight: 1,
+                    totalCalls: 0,
+                    lateCount: 0,
+                    absentCount: 0
+                });
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const getAllStudents = async () => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['students'], 'readonly');
+                const store = transaction.objectStore('students');
+                const request = store.getAll();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const updateStudent = async (student) => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['students'], 'readwrite');
+                const store = transaction.objectStore('students');
+                const request = store.put(student);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const deleteStudent = async (id) => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['students'], 'readwrite');
+                const store = transaction.objectStore('students');
+                const request = store.delete(id);
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const clearAllStudents = async () => {
+            if (!confirm('确定要清空所有学生数据吗？此操作不可恢复！')) return;
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['students'], 'readwrite');
+                const store = transaction.objectStore('students');
+                const request = store.clear();
+                request.onsuccess = () => {
+                    loadStudents();
+                    updateStats();
+                    resolve();
+                };
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const addRecord = async (studentId, name, status) => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['records'], 'readwrite');
+                const store = transaction.objectStore('records');
+                const now = new Date();
+                const request = store.add({
+                    studentId,
+                    name,
+                    status,
+                    date: now.toISOString().split('T')[0],
+                    timestamp: now.getTime(),
+                    timeStr: now.toLocaleString('zh-CN')
+                });
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const getRecords = async (filters = {}) => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['records'], 'readonly');
+                const store = transaction.objectStore('records');
+                const request = store.getAll();
+                request.onsuccess = () => {
+                    let records = request.result;
+
+                    if (filters.date) {
+                        records = records.filter(r => r.date === filters.date);
+                    }
+                    if (filters.status) {
+                        records = records.filter(r => r.status === filters.status);
+                    }
+                    if (filters.name) {
+                        records = records.filter(r => r.name.includes(filters.name));
+                    }
+
+                    // 按时间倒序
+                    records.sort((a, b) => b.timestamp - a.timestamp);
+                    resolve(records);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const deleteRecord = async (id) => {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['records'], 'readwrite');
+                const store = transaction.objectStore('records');
+                const request = store.delete(id);
+                request.onsuccess = () => {
+                    loadRecords();
+                    updateStats();
+                    resolve();
+                };
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        const clearRecords = async () => {
+            if (!confirm('确定要清空所有签到记录吗？此操作不可恢复！')) return;
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction(['records'], 'readwrite');
+                const store = transaction.objectStore('records');
+                const request = store.clear();
+                request.onsuccess = () => {
+                    loadRecords();
+                    updateStats();
+                    resolve();
+                };
+                request.onerror = () => reject(request.error);
+            });
+        };
+
+        // ==================== CSV 导入导出 ====================
+        const importCSV = (file) => {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const text = e.target.result;
+                const lines = text.split('\n');
+                let importedCount = 0;
+
+                for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (!trimmed || trimmed.startsWith('#')) continue;
+
+                    const parts = trimmed.split(',');
+                    const name = parts[0]?.trim();
+                    const studentId = parts[1]?.trim() || '';
+
+                    if (name) {
+                        await addStudent(name, studentId);
+                        importedCount++;
+                    }
+                }
+
+                alert(`成功导入 ${importedCount} 名学生！`);
+                loadStudents();
+                updateStats();
+            };
+            reader.readAsText(file);
+        };
+
+        const exportRecords = async () => {
+            const records = await getRecords();
+            if (records.length === 0) {
+                alert('暂无记录可导出！');
+                return;
+            }
+
+            const statusMap = { present: '已到', late: '迟到', absent: '缺席' };
+            let csv = '时间,日期,姓名,学号,状态\n';
+
+            for (const record of records) {
+                csv += `${record.timeStr},${record.date},${record.name},${record.studentId || ''},${statusMap[record.status]}\n`;
+            }
+
+            const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = `签到记录_${new Date().toISOString().split('T')[0]}.csv`;
+            link.click();
+        };
+
+        // ==================== 3D 地球动画 ====================
+        let scene, camera, renderer, earth, clouds, stars;
+        let isRolling = false;
+        let currentStudent = null;
+        let students = [];
+
+        const initEarth = () => {
+            const canvas = document.getElementById('earth-canvas');
+            const container = canvas.parentElement;
+
+            // 场景
+            scene = new THREE.Scene();
+
+            // 相机
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.z = 3.5;
+
+            // 渲染器
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+
+            // 地球
+            const earthGeometry = new THREE.SphereGeometry(1, 64, 64);
+
+            // 创建地球纹理 - 使用canvas绘制
+            const earthTexture = createEarthTexture();
+            const earthMaterial = new THREE.MeshPhongMaterial({
+                map: earthTexture,
+                specular: new THREE.Color(0x333333),
+                shininess: 5
+            });
+            earth = new THREE.Mesh(earthGeometry, earthMaterial);
+            scene.add(earth);
+
+            // 云层
+            const cloudGeometry = new THREE.SphereGeometry(1.02, 64, 64);
+            const cloudTexture = createCloudTexture();
+            const cloudMaterial = new THREE.MeshPhongMaterial({
+                map: cloudTexture,
+                transparent: true,
+                opacity: 0.4
+            });
+            clouds = new THREE.Mesh(cloudGeometry, cloudMaterial);
+            scene.add(clouds);
+
+            // 大气层光晕
+            const atmosphereGeometry = new THREE.SphereGeometry(1.15, 64, 64);
+            const atmosphereMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    c: { value: 0.5 },
+                    p: { value: 4.0 }
+                },
+                vertexShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        vNormal = normalize(normalMatrix * normal);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vNormal;
+                    void main() {
+                        float intensity = pow(0.6 - dot(vNormal, vec3(0, 0, 1.0)), 4.0);
+                        gl_FragColor = vec4(0.0, 0.7, 1.0, 1.0) * intensity;
+                    }
+                `,
+                transparent: true,
+                side: THREE.BackSide
+            });
+            const atmosphere = new THREE.Mesh(atmosphereGeometry, atmosphereMaterial);
+            scene.add(atmosphere);
+
+            // 星空背景
+            createStars();
+
+            // 光源
+            const ambientLight = new THREE.AmbientLight(0x333333);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set  = 5;
+            directionalLight.position.set(5, 3, 5);
+            scene.add(directionalLight);
+
+            // 动画循环
+            animate();
+
+            // 响应式
+            window.addEventListener('resize', onWindowResize);
+        };
+
+        const createEarthTexture = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            // 海洋背景
+            const gradient = ctx.createLinearGradient(0, 0, 0, 512);
+            gradient.addColorStop(0, '#001a33');
+            gradient.addColorStop(0.5, '#003d66');
+            gradient.addColorStop(1, '#001a33');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 1024, 512);
+
+            // 绘制大陆（简化的随机形状）
+            ctx.fillStyle = '#2d5016';
+            for (let i = 0; i < 30; i++) {
+                const x = Math.random() * 1024;
+                const y = Math.random() * 512;
+                const size = 50 + Math.random() * 100;
+
+                ctx.beginPath();
+                ctx.arc(x, y, size, 0, Math.PI * 2);
+                ctx.fill();
+
+                // 添加一些细节
+                for (let j = 0; j < 3; j++) {
+                    ctx.beginPath();
+                    ctx.arc(
+                        x + (Math.random() - 0.5) * size,
+                        y + (Math.random() - 0.5) * size,
+                        size * 0.4,
+                        0, Math.PI * 2
+                    );
+                    ctx.fill();
+                }
+            }
+
+            // 添加发光效果
+            ctx.globalCompositeOperation = 'screen';
+            for (let i = 0; i < 100; i++) {
+                const x = Math.random() * 1024;
+                const y = Math.random() * 512;
+                const radius = Math.random() * 3;
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(0, 200, 255, ${Math.random() * 0.5})`;
+                ctx.fill();
+            }
+
+            const texture = new THREE.CanvasTexture(canvas);
+            return texture;
+        };
+
+        const createCloudTexture = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = 'rgba(0,0,0,0)';
+            ctx.fillRect(0, 0, 1024, 512);
+
+            // 绘制云朵
+            for (let i = 0; i < 50; i++) {
+                const x = Math.random() * 1024;
+                const y = Math.random() * 512;
+                const width = 100 + Math.random() * 200;
+                const height = 30 + Math.random() * 50;
+
+                const cloudGrad = ctx.createRadialGradient(x, y, 0, x, y, width);
+                cloudGrad.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
+                cloudGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.3)');
+                cloudGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+                ctx.fillStyle = cloudGrad;
+                ctx.beginPath();
+                ctx.ellipse(x, y, width, height, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            return new THREE.CanvasTexture(canvas);
+        };
+
+        const createStars = () => {
+            const geometry = new THREE.BufferGeometry();
+            const vertices = [];
+
+            for (let i = 0; i < 2000; i++) {
+                const x = (Math.random() - 0.5) * 100;
+                const y = (Math.random() - 0.5) * 100;
+                const z = (Math.random() - 0.5) * 100;
+                vertices.push(x, y, z);
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+
+            const material = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.05,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            stars = new THREE.Points(geometry, material);
+            scene.add(stars);
+        };
+
+        const animate = () => {
+            requestAnimationFrame(animate);
+
+            if (isRolling) {
+                // 快速旋转
+                earth.rotation.y += 0.3;
+                clouds.rotation.y += 0.35;
+            } else {
+                // 缓慢自转
+                earth.rotation.y += 0.002;
+                clouds.rotation.y += 0.003;
+            }
+
+            // 星空旋转
+            if (stars) {
+                stars.rotation.y += 0.0002;
+            }
+
+            renderer.render(scene, camera);
+        };
+
+        const onWindowResize = () => {
+            const canvas = document.getElementById('earth-canvas');
+            const container = canvas.parentElement;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        };
+
+        // ==================== 点名逻辑 ====================
+        const startRoll = async () => {
+            students = await getAllStudents();
+            if (students.length === 0) {
+                alert('请先导入学生名单！');
+                return;
+            }
+
+            isRolling = true;
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('selectedName').classList.remove('show');
+
+            // 滚动显示名字
+            let rollCount = 0;
+            const maxRolls = 30;
+            const rollInterval = setInterval(() => {
+                const randomIndex = Math.floor(Math.random() * students.length);
+                document.getElementById('selectedName').textContent = students[randomIndex].name;
+                rollCount++;
+
+                if (rollCount >= maxRolls) {
+                    clearInterval(rollInterval);
+                    finalizeSelection();
+                }
+            }, 100);
+        };
+
+        const finalizeSelection = async () => {
+            // 加权随机选择
+            currentStudent = weightedRandomSelect(students);
+
+            isRolling = false;
+            document.getElementById('selectedName').textContent = currentStudent.name;
+            document.getElementById('selectedName').classList.add('show');
+
+            // 启用状态按钮
+            document.getElementById('presentBtn').disabled = false;
+            document.getElementById('lateBtn').disabled = false;
+            document.getElementById('absentBtn').disabled = false;
+        };
+
+        const weightedRandomSelect = (students) => {
+            // 计算总权重
+            let totalWeight = 0;
+            for (const student of students) {
+                totalWeight += student.weight;
+            }
+
+            // 随机选择
+            let random = Math.random() * totalWeight;
+            for (const student of students) {
+                random -= student.weight;
+                if (random <= 0) {
+                    return student;
+                }
+            }
+
+            return students[students.length - 1];
+        };
+
+        const markStatus = async (status) => {
+            if (!currentStudent) return;
+
+            // 保存记录
+            await addRecord(currentStudent.studentId || '', currentStudent.name, status);
+
+            // 更新学生权重和统计
+            currentStudent.totalCalls++;
+            if (status === 'late') {
+                currentStudent.lateCount++;
+                // 迟到增加权重
+                currentStudent.weight = Math.min(currentStudent.weight + 2, 10);
+            } else if (status === 'absent') {
+                currentStudent.absentCount++;
+                // 缺席大幅增加权重
+                currentStudent.weight = Math.min(currentStudent.weight + 3, 10);
+            } else {
+                // 已到降低权重
+                currentStudent.weight = Math.max(currentStudent.weight * 0.8, 0.5);
+            }
+
+            await updateStudent(currentStudent);
+
+            // 重置按钮状态
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('presentBtn').disabled = true;
+            document.getElementById('lateBtn').disabled = true;
+            document.getElementById('absentBtn').disabled = true;
+
+            // 延迟后隐藏名字
+            setTimeout(() => {
+                document.getElementById('selectedName').classList.remove('show');
+                document.getElementById('selectedName').textContent = '准备开始';
+            }, 2000);
+
+            // 刷新显示
+            loadStudents();
+            loadRecords();
+            updateStats();
+        };
+
+        // ==================== UI 更新 ====================
+        const loadStudents = async () => {
+            const students = await getAllStudents();
+            const tbody = document.getElementById('studentTableBody');
+
+            if (students.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="empty-state">
+                            暂无学生数据，请导入 CSV 文件
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = students.map(s => `
+                <tr>
+                    <td>${s.studentId || '-'}</td>
+                    <td>${s.name}</td>
+                    <td>
+                        <div class="weight-indicator">
+                            <div class="weight-bar">
+                                <div class="weight-fill" style="width: ${(s.weight / 10) * 100}%"></div>
+                            </div>
+                            <span>${s.weight.toFixed(1)}</span>
+                        </div>
+                    </td>
+                    <td>
+                        点到 ${s.totalCalls} 次
+                        ${s.lateCount > 0 ? `| 迟到 ${s.lateCount} 次` : ''}
+                        ${s.absentCount > 0 ? `| 缺席 ${s.absentCount} 次` : ''}
+                    </td>
+                    <td>
+                        <button onclick="deleteStudent(${s.id}).then(() => { loadStudents(); updateStats(); })"
+                                style="background: rgba(255,0,110,0.3); border: none; color: #ff006e; padding: 5px 15px; border-radius: 5px; cursor: pointer;">
+                            删除
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        };
+
+        const loadRecords = async () => {
+            const filters = {
+                date: document.getElementById('filterDate').value,
+                status: document.getElementById('filterStatus').value,
+                name: document.getElementById('filterName').value
+            };
+
+            const records = await getRecords(filters);
+            const tbody = document.getElementById('recordTableBody');
+
+            if (records.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="empty-state">
+                            暂无签到记录
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            const statusMap = {
+                present: '<span class="status-badge status-present">已到</span>',
+                late: '<span class="status-badge status-late">迟到</span>',
+                absent: '<span class="status-badge status-absent">缺席</span>'
+            };
+
+            tbody.innerHTML = records.map(r => `
+                <tr>
+                    <td>${r.timeStr}</td>
+                    <td>${r.name}</td>
+                    <td>${r.studentId || '-'}</td>
+                    <td>${statusMap[r.status]}</td>
+                    <td>
+                        <button onclick="deleteRecord(${r.id})"
+                                style="background: rgba(255,0,110,0.3); border: none; color: #ff006e; padding: 5px 15px; border-radius: 5px; cursor: pointer;">
+                            删除
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        };
+
+        const updateStats = async () => {
+            const students = await getAllStudents();
+            const today = new Date().toISOString().split('T')[0];
+            const records = await getRecords({ date: today });
+
+            document.getElementById('totalCount').textContent = students.length;
+            document.getElementById('recordCount').textContent = records.length;
+            document.getElementById('presentCount').textContent = records.filter(r => r.status === 'present').length;
+            document.getElementById('lateCount').textContent = records.filter(r => r.status === 'late').length;
+        };
+
+        // ==================== 事件监听 ====================
+        document.getElementById('csvInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                importCSV(file);
+            }
+        });
+
+        // ==================== 初始化 ====================
+        window.addEventListener('load', async () => {
+            await initDB();
+            initEarth();
+            loadStudents();
+            loadRecords();
+            updateStats();
+
+            // 设置默认日期为今天
+            document.getElementById('filterDate').value = new Date().toISOString().split('T')[0];
+        });
+    </script>
+</body>
+</html>
